@@ -9,9 +9,10 @@ defmodule KirokuWeb.Plugs.ApiAuth do
   sets `current_user: nil`. The `RequireApiToken` plug handles the 401
   response for routes that require a token.
 
-  Kiosk `:device` tokens are scoped to the kiosk endpoints
-  (`/api/v1/kiosks/*`, `/api/v1/events`) and do not authenticate any other
-  route.
+  Kiosk `:device` tokens authenticate the kiosk endpoints
+  (`/api/v1/kiosks/*`, `/api/v1/events`) plus every read-only (GET/HEAD) data
+  route — a kiosk browses the repository with the same rotated token it
+  reports status with. Write routes require a `:user` token.
   """
 
   import Plug.Conn
@@ -80,11 +81,11 @@ defmodule KirokuWeb.Plugs.ApiAuth do
     end
   end
 
-  # Device (kiosk) tokens may only authenticate the kiosk endpoints; user
-  # tokens work everywhere. Device tokens in the wild must not grant access to
-  # item/community/collection writes.
+  # Device (kiosk) tokens authenticate the kiosk endpoints and every read-only
+  # (GET/HEAD) request; user tokens work everywhere. Device tokens in the wild
+  # must not grant access to item/community/collection writes.
   defp device_token_allowed?(conn, %{token_type: :device}) do
-    kiosk_path?(conn.path_info)
+    kiosk_path?(conn.path_info) or conn.method in ["GET", "HEAD"]
   end
 
   defp device_token_allowed?(_conn, _api_token), do: true

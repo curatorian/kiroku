@@ -1343,7 +1343,7 @@
       "get": {
         "tags": ["Kiosk"],
         "summary": "Kiosk status",
-        "description": "Source of truth for kiosk device state. A deleted/rotated device token yields 401 (kiosk maps to revoked). Device tokens without approval read state needs_reverify. Policies/announcement/contact are admin-editable.",
+        "description": "Source of truth for kiosk device state. A deleted/rotated device token yields 401 (kiosk maps to revoked). Device tokens without approval read state needs_reverify. Policies/announcement/contact are admin-editable. The same device token also authorizes read-only (GET) data endpoints (/communities, /collections, /items, bitstreams) so a kiosk needs only one token.",
         "operationId": "kioskStatus",
         "security": [{ "bearerAuth": [] }],
         "responses": {
@@ -1724,7 +1724,7 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "API Token",
-        "description": "Kiroku API token. Format: kiroku_<base64>. Supply via the Authorization: Bearer <token> header."
+        "description": "Kiroku API token. Format: kiroku_<base64>. Supply via the Authorization: Bearer <token> header. Kiosk device tokens are valid on all read-only (GET) endpoints plus the kiosk endpoints (/api/v1/kiosks/*, POST /api/v1/events); write endpoints require a user API token."
       }
     },
     "parameters": {

@@ -97,19 +97,26 @@ defmodule KirokuWeb.Api.V1.ItemLifecycleAuthTest do
     assert json_response(conn, 401)
   end
 
-  # ── Device tokens are scoped to kiosk endpoints ────────────────────────────
+  # ── Device tokens are read-only + kiosk endpoints ──────────────────────────
 
-  test "device token cannot authenticate item routes", %{conn: _conn} do
+  test "device token can read item routes but cannot write", %{conn: _conn} do
     user = create_user(:submitter)
     {:ok, raw, api_token} = ApiTokens.create_token(user, "kiosk device", token_type: :device)
     {:ok, _} = ApiTokens.approve_token(api_token.id)
 
-    conn =
+    read =
       build_conn()
       |> put_req_header("authorization", "Bearer #{raw}")
       |> get(~p"/api/v1/items")
 
-    assert json_response(conn, 401)
+    assert json_response(read, 200)
+
+    write =
+      build_conn()
+      |> put_req_header("authorization", "Bearer #{raw}")
+      |> post(~p"/api/v1/items", %{"item" => %{"title" => "nope"}})
+
+    assert json_response(write, 401)
   end
 
   test "device token still works on kiosk routes", %{conn: _conn} do

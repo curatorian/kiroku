@@ -89,8 +89,8 @@ defmodule KirokuWeb.Admin.ApiReferenceLive do
             <strong>user tokens</strong>
             inherit the account's access tier; <strong>device tokens</strong>
             are for kiosks — they report <code>tier: "kiosk"</code>
-            on <code>GET /api/v1/kiosks/status</code>
-            and must be approved by a superadmin.
+            on <code>GET /api/v1/kiosks/status</code>, authorize all read-only
+            (GET) endpoints, and must be approved by a superadmin.
             Until approved a device token reads <code>needs_reverify</code>; rotating or
             deleting it reads as <em>revoked</em>
             (401).

@@ -96,12 +96,33 @@ defmodule KirokuWeb.Api.V1.KioskStatusApiTest do
       assert json_response(conn, 401)["error"] == "unauthorized"
     end
 
-    test "device token does NOT authorize regular API routes" do
+    test "device token authorizes read-only data endpoints" do
+      user = create_user()
+      %{raw: raw, api_token: api_token} = token(user, :device)
+      {:ok, _} = ApiTokens.approve_token(api_token.id)
+
+      conn = authed_conn(raw) |> get(~p"/api/v1/communities")
+      assert json_response(conn, 200)
+    end
+
+    test "device token does NOT authorize write endpoints" do
       user = create_user()
       %{raw: raw} = token(user, :device)
 
+      conn = authed_conn(raw) |> post(~p"/api/v1/communities", %{"name" => "nope"})
+      assert conn.status == 401
+      assert json_response(conn, 401)["error"] == "unauthorized"
+    end
+
+    test "revoked device token is 401 on data endpoints too" do
+      user = create_user()
+      %{raw: raw, api_token: api_token} = token(user, :device)
+      {:ok, _} = ApiTokens.approve_token(api_token.id)
+      {:ok, _new_raw, _} = ApiTokens.rotate_token(api_token.id)
+
       conn = authed_conn(raw) |> get(~p"/api/v1/communities")
       assert conn.status == 401
+      assert json_response(conn, 401)["error"] == "unauthorized"
     end
   end
 end
