@@ -1,7 +1,7 @@
 defmodule KirokuWeb.BitstreamReaderRelayTest do
   use KirokuWeb.ConnCase, async: true
 
-  alias Kiroku.{Content, Repository, Repo}
+  alias Kiroku.{Repository, Repo}
   alias Kiroku.Content.Bitstream
 
   setup do
@@ -67,7 +67,39 @@ defmodule KirokuWeb.BitstreamReaderRelayTest do
     assert get_resp_header(conn, "content-disposition") |> List.first() =~ "inline"
   end
 
-  test "reader=1 on an unreachable :url bitstream renders 404", %{conn: conn, item: item} do
+  test "reader=1 on a same-host :url bitstream redirects to a relative path", %{
+    conn: conn,
+    item: item
+  } do
+    bitstream =
+      insert_bitstream(item.id, %{
+        "storage_type" => "url",
+        "storage_url" => "https://#{conn.host}/thesis/legacy.pdf?download=1"
+      })
+
+    conn = get(conn, ~p"/items/#{item.id}/bitstreams/#{bitstream.id}?reader=1")
+
+    # A relative Location keeps the redirect on this origin (no open redirect)
+    # while the browser does the fetch with its bot-challenge clearance cookie.
+    assert redirected_to(conn) == "/thesis/legacy.pdf?download=1"
+  end
+
+  test "reader=1 on a scheme-mismatched same-host :url stays same-origin", %{
+    conn: conn,
+    item: item
+  } do
+    bitstream =
+      insert_bitstream(item.id, %{
+        "storage_type" => "url",
+        "storage_url" => "http://#{conn.host}/thesis/legacy.pdf"
+      })
+
+    conn = get(conn, ~p"/items/#{item.id}/bitstreams/#{bitstream.id}?reader=1")
+
+    assert redirected_to(conn) == "/thesis/legacy.pdf"
+  end
+
+  test "reader=1 on a cross-host :url keeps the server-side relay", %{conn: conn, item: item} do
     bitstream =
       insert_bitstream(item.id, %{
         "storage_type" => "url",
@@ -76,7 +108,32 @@ defmodule KirokuWeb.BitstreamReaderRelayTest do
 
     conn = get(conn, ~p"/items/#{item.id}/bitstreams/#{bitstream.id}?reader=1")
 
+    # Cross-host files are relayed, not redirected; an unreachable host 404s.
     assert response(conn, 404)
+  end
+
+  test "reader=1 never redirects to protocol-relative or unsafe :urls", %{
+    conn: conn,
+    item: item
+  } do
+    urls = [
+      "//evil.example/steal.pdf",
+      "javascript:/steal.pdf",
+      "ftp://evil.example/steal.pdf",
+      "https://#{conn.host}//evil.example/steal.pdf"
+    ]
+
+    for url <- urls do
+      bitstream =
+        insert_bitstream(item.id, %{
+          "storage_type" => "url",
+          "storage_url" => url
+        })
+
+      conn = get(conn, ~p"/items/#{item.id}/bitstreams/#{bitstream.id}?reader=1")
+
+      assert response(conn, 404), "expected 404 for #{url}"
+    end
   end
 
   test "reader=1 on a non-PDF renders 404", %{conn: conn, item: item} do

@@ -52,18 +52,31 @@ const PdfReader = {
     // The bitstream route is keyed on the item's ID (not its handle).
     // NOTE: no Accept header — the :browser pipeline only accepts html, and
     // a custom Accept would make the accepts plug answer 406.
-    // ?reader=1 → the controller relays the bytes through the app. Required
-    // for :s3/:url files whose direct serving redirects cross-origin — a
-    // same-origin fetch cannot follow those redirects (CORS).
+    // ?reader=1 → the controller relays local/S3 and cross-host bytes through
+    // the app. Same-host legacy files are answered with a same-origin
+    // redirect so the browser fetches them directly (the app's own fetch is
+    // blocked by upstream bot protection).
     const { itemId, bitstreamId } = this.el.dataset;
+    const url = `/items/${itemId}/bitstreams/${bitstreamId}?reader=1`;
 
-    fetch(`/items/${itemId}/bitstreams/${bitstreamId}?reader=1`)
+    fetch(url)
       .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) {
+          const err = new Error(`HTTP ${res.status}`);
+          err.status = res.status;
+          throw err;
+        }
         return res.blob();
       })
       .then((blob) => {
         if (!this.el.isConnected) return; // modal was closed mid-fetch
+        // A cross-origin redirect to a host that challenges bots can answer
+        // with an HTML page instead of the PDF. Let the browser load the URL
+        // directly in that case.
+        if (blob.type && blob.type.startsWith("text/")) {
+          this.embedDirect(url);
+          return;
+        }
         this.objectUrl = URL.createObjectURL(blob);
         const frame = document.createElement("embed");
         frame.src = this.objectUrl;
@@ -71,12 +84,29 @@ const PdfReader = {
         frame.setAttribute("class", "w-full h-full");
         this.el.replaceChildren(frame);
       })
-      .catch(() => {
-        if (this.el.isConnected) {
-          this.el.innerHTML =
-            "<p class='p-6 text-sm text-center' style='color: var(--color-quill);'>Gagal memuat dokumen.</p>";
+      .catch((err) => {
+        if (!this.el.isConnected) return;
+        // HTTP errors (missing file, access denied) are real failures. A
+        // network/CORS failure means the browser may still be able to load
+        // the URL itself (cross-origin legacy file), so embed it directly.
+        if (err.status) {
+          this.showError();
+        } else {
+          this.embedDirect(url);
         }
       });
+  },
+  embedDirect(url) {
+    if (!this.el.isConnected) return;
+    const frame = document.createElement("embed");
+    frame.src = url;
+    frame.type = "application/pdf";
+    frame.setAttribute("class", "w-full h-full");
+    this.el.replaceChildren(frame);
+  },
+  showError() {
+    this.el.innerHTML =
+      "<p class='p-6 text-sm text-center' style='color: var(--color-quill);'>Gagal memuat dokumen.</p>";
   },
   revoke() {
     if (this.objectUrl) {
